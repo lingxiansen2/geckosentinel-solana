@@ -1,0 +1,42 @@
+{
+  "name": "geckosentinel-solana",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Verifiable, zero-hallucination Solana Due-Diligence, Pool-Scout & Pre-Trade Guard AI Agent + MCP Server powered by CoinGecko API",
+  "bin": {
+    "geckosentinel": "./dist/cli.mjs",
+    "geckosentinel-mcp": "./dist/mcp/server.mjs"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "test": "vitest run",
+    "build:mcp": "node scripts/build-mcp.mjs",
+    "mcp": "node dist/mcp/server.mjs",
+    "cli": "node dist/cli.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.27.0",
+    "lucide-react": "^1.86.0",
+    "next": "^16.4.6",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "undici": "^8.14.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "esbuild": "^0.25.0",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.6",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}
