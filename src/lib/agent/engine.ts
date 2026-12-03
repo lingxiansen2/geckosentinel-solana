@@ -524,10 +524,12 @@ export async function runPoolScoutAgent(options?: {
 export async function runPreTradeGuardAgent(options: {
   query: string;
   amountUsd?: number;
+  intentText?: string;
   policy?: Partial<PreTradePolicy>;
 }): Promise<PreTradeGuardReport> {
   const query = options.query.trim() || 'JUP';
   const amountUsd = Math.max(10, Number(options.amountUsd ?? 1000));
+  const intentText = options.intentText?.trim() || null;
   const policy: PreTradePolicy = { ...DEFAULT_PRETRADE_POLICY, ...(options.policy ?? {}) };
   const startedAt = new Date().toISOString();
   const t0 = Date.now();
@@ -615,6 +617,7 @@ export async function runPreTradeGuardAgent(options: {
     {
       symbol: tokenData.symbol,
       amountUsd,
+      intentText,
       coingeckoRefPriceUsd: refPrice,
       poolTvlUsd,
       onChain: rpcRes.verification,
@@ -639,8 +642,12 @@ export async function runPreTradeGuardAgent(options: {
     tool: 'enforce_pretrade_guard_policy',
     status: evalRes.action === 'BLOCK' ? 'warn' : 'ok',
     source: 'Policy Engine',
-    input: { amountUsd, ...policy },
-    outputSummary: `Action: ${evalRes.action}${evalRes.deviationBps !== null ? ` (${evalRes.deviationBps >= 0 ? '+' : ''}${evalRes.deviationBps.toFixed(1)} bps)` : ''}`,
+    input: {
+      amountUsd,
+      ...policy,
+      ...(intentText ? { intentTextPreview: evalRes.promptInjection.sanitizedPreview } : {}),
+    },
+    outputSummary: `Action: ${evalRes.action}${evalRes.promptInjection.flagged ? ' [PROMPT_INJECTION_BLOCKED]' : ''}${evalRes.deviationBps !== null ? ` (${evalRes.deviationBps >= 0 ? '+' : ''}${evalRes.deviationBps.toFixed(1)} bps)` : ''}`,
     latencyMs: Date.now() - s4Start,
     startedAt: new Date(s4Start).toISOString(),
     evidenceIds: evidence.map((e) => e.id),
@@ -653,6 +660,8 @@ export async function runPreTradeGuardAgent(options: {
     mint: resolved.mint,
     symbol: tokenData.symbol,
     amountUsd,
+    intentText: evalRes.promptInjection.sanitizedPreview,
+    promptInjection: evalRes.promptInjection,
     coingeckoRefPriceUsd: refPrice,
     jupiterEffectivePriceUsd: jupRes.quote.effectivePriceUsd,
     deviationBps: evalRes.deviationBps !== null ? Number(evalRes.deviationBps.toFixed(2)) : null,
@@ -685,6 +694,8 @@ export async function runPreTradeGuardAgent(options: {
     runId,
     generatedAt: new Date().toISOString(),
     query,
+    intentText: evalRes.promptInjection.sanitizedPreview,
+    promptInjection: evalRes.promptInjection,
     token: {
       mint: resolved.mint,
       symbol: tokenData.symbol,

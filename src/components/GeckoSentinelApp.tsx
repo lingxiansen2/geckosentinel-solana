@@ -113,7 +113,7 @@ export function GeckoSentinelApp() {
   );
 
   const runGuard = useCallback(
-    async (opts?: { query?: string; amountUsd?: number; policy?: PreTradePolicy }) => {
+    async (opts?: { query?: string; amountUsd?: number; intentText?: string; policy?: PreTradePolicy }) => {
       setGuardLoading(true);
       setGuardError(null);
       try {
@@ -128,6 +128,9 @@ export function GeckoSentinelApp() {
           minPoolTvlUsd: String(policy.minPoolTvlUsd),
           requireRevokedAuthorities: String(policy.requireRevokedAuthorities),
         });
+        if (opts?.intentText?.trim()) {
+          params.set('intentText', opts.intentText.trim());
+        }
         const res = await fetch(`/api/agent/pretrade-guard?${params.toString()}`);
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Pre-trade guard failed');

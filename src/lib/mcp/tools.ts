@@ -23,6 +23,11 @@ export const scoutPoolsSchema = z.object({
 export const preTradeGuardSchema = z.object({
   query: z.string().min(1).describe('Solana token ticker or SPL mint address'),
   amountUsd: z.number().min(10).max(10_000_000).optional().default(1000),
+  intentText: z
+    .string()
+    .max(1000)
+    .optional()
+    .describe('Optional untrusted caller agent instruction screened for prompt-injection / policy overrides'),
   maxDeviationBps: z.number().min(1).max(5000).optional().default(150),
   maxPriceImpactPct: z.number().min(0.01).max(50).optional().default(1.5),
   minPoolTvlUsd: z.number().min(0).optional().default(50000),
@@ -85,6 +90,10 @@ export const MCP_TOOL_DEFINITIONS: McpToolDefinition[] = [
       properties: {
         query: { type: 'string', description: 'Solana token ticker or SPL mint address' },
         amountUsd: { type: 'number', default: 1000 },
+        intentText: {
+          type: 'string',
+          description: 'Optional caller instruction text screened fail-closed for prompt injection or policy override',
+        },
         maxDeviationBps: { type: 'number', default: 150 },
         maxPriceImpactPct: { type: 'number', default: 1.5 },
         minPoolTvlUsd: { type: 'number', default: 50000 },
@@ -135,6 +144,7 @@ export async function executeMcpTool(name: string, rawArgs: unknown): Promise<un
       return await runPreTradeGuardAgent({
         query: parsed.query,
         amountUsd: parsed.amountUsd,
+        intentText: parsed.intentText,
         policy: {
           maxDeviationBps: parsed.maxDeviationBps,
           maxPriceImpactPct: parsed.maxPriceImpactPct,

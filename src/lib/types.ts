@@ -304,10 +304,18 @@ export interface PreTradePolicy {
   requireRevokedAuthorities: boolean;
 }
 
+export interface PromptInjectionCheck {
+  flagged: boolean;
+  matchedRules: string[];
+  sanitizedPreview: string | null;
+}
+
 export interface PreTradeGuardReport {
   runId: string;
   generatedAt: string;
   query: string;
+  intentText?: string | null;
+  promptInjection?: PromptInjectionCheck;
   token: {
     mint: string;
     symbol: string;

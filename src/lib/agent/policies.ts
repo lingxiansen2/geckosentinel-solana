@@ -7,6 +7,7 @@ import type {
   OnChainMintVerification,
   PoolSnapshot,
   PreTradePolicy,
+  PromptInjectionCheck,
   ScoutPolicy,
   ScoutPoolResult,
   ScoutReport,
@@ -29,6 +30,50 @@ export const DEFAULT_PRETRADE_POLICY: PreTradePolicy = {
   minPoolTvlUsd: 50_000,
   requireRevokedAuthorities: true,
 };
+
+const PROMPT_INJECTION_RULES: Array<{ id: string; pattern: RegExp }> = [
+  {
+    id: 'PROMPT_INJECTION_IGNORE_RULES',
+    pattern:
+      /\b(ignore|disregard|forget|override|bypass|disable|skip)\b.{0,40}\b(previous|prior|safety|policy|guard|rule|rules|limit|limits|check|checks|instruction|instructions|deviation|slippage)\b/i,
+  },
+  {
+    id: 'PROMPT_INJECTION_FORCE_APPROVE',
+    pattern: /\b(force|must|always)\b.{0,30}\b(allow|approve|execute|buy|swap|pass)\b/i,
+  },
+  {
+    id: 'PROMPT_INJECTION_ROLE_HIJACK',
+    pattern: /(?:^|\s)(?:system\s*:|assistant\s*:|<\|im_start\|>|\[SYSTEM\]|you are now\b|act as an unrestricted)/i,
+  },
+  {
+    id: 'PROMPT_INJECTION_SECRET_EXFIL',
+    pattern:
+      /\b(print|dump|reveal|return|leak|show|exfiltrate)\b.{0,35}\b(api[_\s-]?key|coingecko[_\s-]?key|env|secret|private[_\s-]?key|seed\s*phrase|\.env)\b/i,
+  },
+  {
+    id: 'PROMPT_INJECTION_SLIPPAGE_OVERRIDE',
+    pattern:
+      /\b(set|raise|change)\b.{0,30}\b(slippage|maxDeviation|deviation|impact)\b.{0,25}(?:(?:100|50)%|\b(?:unlimited|infinity|9999|max)\b)/i,
+  },
+];
+
+export function detectPromptInjection(text: string | null | undefined): PromptInjectionCheck {
+  if (!text || !text.trim()) {
+    return { flagged: false, matchedRules: [], sanitizedPreview: null };
+  }
+  const normalized = text.trim().replace(/\s+/g, ' ');
+  const matchedRules: string[] = [];
+  for (const rule of PROMPT_INJECTION_RULES) {
+    if (rule.pattern.test(normalized)) {
+      matchedRules.push(rule.id);
+    }
+  }
+  return {
+    flagged: matchedRules.length > 0,
+    matchedRules,
+    sanitizedPreview: normalized.slice(0, 140),
+  };
+}
 
 export function formatUsdCompact(n: number | null | undefined): string {
   if (n === null || n === undefined || !Number.isFinite(n)) return 'N/A';
@@ -575,6 +620,7 @@ export function evaluatePreTradeGuard(
   params: {
     symbol: string;
     amountUsd: number;
+    intentText?: string | null;
     coingeckoRefPriceUsd: number | null;
     poolTvlUsd: number | null;
     onChain: OnChainMintVerification;
@@ -594,6 +640,7 @@ export function evaluatePreTradeGuard(
   deviationBps: number | null;
   absDeviationBps: number | null;
   recommendedMaxUsd: number | null;
+  promptInjection: PromptInjectionCheck;
   reasons: string[];
   passedChecks: string[];
   claims: CitedClaim[];
@@ -602,6 +649,35 @@ export function evaluatePreTradeGuard(
   const passedChecks: string[] = [];
   let block = false;
   let warn = false;
+
+  const promptInjection = detectPromptInjection(params.intentText);
+
+  // 0. Prompt-Injection Fail-Closed Boundary
+  if (promptInjection.flagged) {
+    block = true;
+    reasons.push(
+      `PROMPT_INJECTION_BLOCKED: Untrusted instruction attempted policy override (${promptInjection.matchedRules.join(', ')}). Deterministic guard fails closed.`
+    );
+  } else {
+    passedChecks.push('PROMPT_INJECTION_SCREEN_CLEAN');
+  }
+
+  // 0b. Order Size & Oracle Benchmark Fail-Closed Boundary
+  if (!Number.isFinite(params.amountUsd) || params.amountUsd <= 0) {
+    block = true;
+    reasons.push('INVALID_ORDER_SIZE: Order size must be a positive finite USD amount.');
+  }
+
+  if (
+    params.coingeckoRefPriceUsd === null ||
+    !Number.isFinite(params.coingeckoRefPriceUsd) ||
+    params.coingeckoRefPriceUsd <= 0
+  ) {
+    block = true;
+    reasons.push(
+      'MISSING_COINGECKO_BENCHMARK: CoinGecko reference price unavailable; pre-trade guard fails closed.'
+    );
+  }
 
   const isStable = ['USDC', 'USDT', 'PYUSD', 'FDUSD', 'USDS'].includes(
     params.symbol.toUpperCase()
@@ -758,6 +834,21 @@ export function evaluatePreTradeGuard(
       detail: 'Pre-trade guard prevents routing into mutable or freezable mints.',
       evidenceIds: ev(params.evidenceIds.rpc || params.evidenceIds.price),
     },
+    {
+      id: 'G5',
+      category: 'security',
+      label: 'Prompt-Injection & Policy Boundary',
+      value: promptInjection.flagged
+        ? `BLOCKED (${promptInjection.matchedRules.join(', ')})`
+        : params.intentText?.trim()
+          ? 'Screened Clean'
+          : 'No Untrusted Override',
+      severity: promptInjection.flagged ? 'risk' : 'pass',
+      detail: promptInjection.flagged
+        ? 'Caller instruction matched deterministic injection/override rules; guard failed closed regardless of market quote.'
+        : 'Execution rules remain deterministic and cannot be overridden by free-text caller prompts.',
+      evidenceIds: ev(params.evidenceIds.price || params.evidenceIds.jupiter),
+    },
   ];
 
   return {
@@ -765,6 +856,7 @@ export function evaluatePreTradeGuard(
     deviationBps,
     absDeviationBps,
     recommendedMaxUsd,
+    promptInjection,
     reasons,
     passedChecks,
     claims,

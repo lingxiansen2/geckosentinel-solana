@@ -64,9 +64,11 @@ async function main() {
     const target = args[1] || 'JUP';
     const amountUsd = Number(getFlag(args, '--usd') || 1000);
     const maxDeviationBps = Number(getFlag(args, '--max-dev-bps') || 150);
+    const intentText = getFlag(args, '--intent');
     const report = await runPreTradeGuardAgent({
       query: target,
       amountUsd,
+      intentText,
       policy: { maxDeviationBps },
     });
     if (asJson) {
@@ -90,7 +92,7 @@ async function main() {
       'Usage:',
       '  geckosentinel dd <token_or_mint> [--json]',
       '  geckosentinel scout [--mode mixed|new|trending] [--limit 8] [--json]',
-      '  geckosentinel guard <token_or_mint> [--usd 1000] [--max-dev-bps 150] [--json]',
+      '  geckosentinel guard <token_or_mint> [--usd 1000] [--max-dev-bps 150] [--intent "<instruction>"] [--json]',
       '  geckosentinel verify <mint_or_symbol>',
     ].join('\n')
   );

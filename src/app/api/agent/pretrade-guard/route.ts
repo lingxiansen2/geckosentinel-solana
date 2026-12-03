@@ -21,6 +21,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const query = (searchParams.get('q') || searchParams.get('query') || 'JUP').trim();
   const amountUsd = parseNum(searchParams.get('amountUsd'), 1000);
+  const intentText = searchParams.get('intentText') ?? undefined;
 
   const policy: Partial<PreTradePolicy> = {
     maxDeviationBps: parseNum(
@@ -42,7 +43,7 @@ export async function GET(request: Request) {
   };
 
   try {
-    const report = await runPreTradeGuardAgent({ query, amountUsd, policy });
+    const report = await runPreTradeGuardAgent({ query, amountUsd, intentText, policy });
     return NextResponse.json(report);
   } catch (err) {
     const message = sanitizeSecrets(err instanceof Error ? err.message : 'Pre-trade guard failed');
@@ -56,11 +57,13 @@ export async function POST(request: Request) {
       query?: string;
       q?: string;
       amountUsd?: number;
+      intentText?: string;
       policy?: Partial<PreTradePolicy>;
     };
     const report = await runPreTradeGuardAgent({
       query: (body.query || body.q || 'JUP').trim(),
       amountUsd: body.amountUsd ?? 1000,
+      intentText: typeof body.intentText === 'string' ? body.intentText : undefined,
       policy: body.policy,
     });
     return NextResponse.json(report);
