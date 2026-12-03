@@ -47,10 +47,15 @@ export function computeCrossPoolDispersionBps(pools: PoolSnapshot[]): {
   maxPrice: number | null;
   medianPrice: number | null;
 } {
+  const deepLiquid = pools.filter((p) => (p.priceUsd ?? 0) > 0 && (p.tvlUsd ?? 0) >= 5_000);
   const liquid = pools.filter((p) => (p.priceUsd ?? 0) > 0 && (p.tvlUsd ?? 0) >= 500);
-  const sample = (liquid.length >= 2 ? liquid : pools.filter((p) => (p.priceUsd ?? 0) > 0))
-    .map((p) => p.priceUsd as number)
-    .sort((a, b) => a - b);
+  const chosen =
+    deepLiquid.length >= 2
+      ? deepLiquid
+      : liquid.length >= 2
+        ? liquid
+        : pools.filter((p) => (p.priceUsd ?? 0) > 0);
+  const sample = chosen.map((p) => p.priceUsd as number).sort((a, b) => a - b);
 
   if (sample.length === 0) {
     return { dispersionBps: null, minPrice: null, maxPrice: null, medianPrice: null };

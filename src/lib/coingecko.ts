@@ -236,7 +236,11 @@ function parseIncludedMap(included?: RawIncludedItem[]): Map<string, RawIncluded
   return map;
 }
 
-function normalizePool(pool: RawPoolItem, includedMap: Map<string, RawIncludedItem>): PoolSnapshot {
+function normalizePool(
+  pool: RawPoolItem,
+  includedMap: Map<string, RawIncludedItem>,
+  targetMint?: string
+): PoolSnapshot {
   const attrs = pool.attributes || {};
   const baseId = pool.relationships?.base_token?.data?.id || '';
   const quoteId = pool.relationships?.quote_token?.data?.id || '';
@@ -253,14 +257,28 @@ function normalizePool(pool: RawPoolItem, includedMap: Map<string, RawIncludedIt
   const volUsd = (attrs.volume_usd as Record<string, unknown> | undefined)?.h24;
   const pct24 = (attrs.price_change_percentage as Record<string, unknown> | undefined)?.h24;
 
+  const baseAddr = String(baseInc?.attributes?.address || baseId.replace(/^solana_/, ''));
+  const quoteAddr = String(quoteInc?.attributes?.address || quoteId.replace(/^solana_/, ''));
+
+  // For token-scoped queries, prefer CoinGecko's token_price_usd or match quote_token_price_usd when reversed
+  let priceUsd = toNum(attrs.base_token_price_usd);
+  if (targetMint) {
+    const tokenSpecific = toNum(attrs.token_price_usd);
+    if (tokenSpecific !== null) {
+      priceUsd = tokenSpecific;
+    } else if (quoteAddr === targetMint) {
+      priceUsd = toNum(attrs.quote_token_price_usd);
+    }
+  }
+
   return {
     address: String(attrs.address || pool.id.replace(/^solana_/, '')),
     name: poolName,
     dex: String(dexInc?.attributes?.name || dexId || 'Solana DEX'),
-    baseTokenAddress: String(baseInc?.attributes?.address || baseId.replace(/^solana_/, '')),
+    baseTokenAddress: baseAddr,
     baseTokenSymbol: String(baseInc?.attributes?.symbol || nameBase || 'TOKEN'),
     quoteTokenSymbol: String(quoteInc?.attributes?.symbol || nameQuote || 'QUOTE'),
-    priceUsd: toNum(attrs.base_token_price_usd),
+    priceUsd,
     tvlUsd: toNum(attrs.reserve_in_usd),
     volume24hUsd: toNum(volUsd),
     priceChange24hPct: toNum(pct24),
@@ -427,7 +445,7 @@ export async function fetchSolanaTokenData(
   const topPools: PoolSnapshot[] = [];
   for (const inc of meta.data.included ?? []) {
     if (inc.type === 'pool') {
-      topPools.push(normalizePool(inc as unknown as RawPoolItem, incMap));
+      topPools.push(normalizePool(inc as unknown as RawPoolItem, incMap, mint));
     }
   }
 
@@ -488,7 +506,7 @@ export async function fetchSolanaTokenPools(
   );
 
   const incMap = parseIncludedMap(meta.data.included);
-  const pools = (meta.data.data || []).map((p) => normalizePool(p, incMap));
+  const pools = (meta.data.data || []).map((p) => normalizePool(p, incMap, mint));
   pools.sort((a, b) => (b.tvlUsd ?? 0) - (a.tvlUsd ?? 0));
 
   const evidenceId = collector.add({

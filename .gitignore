@@ -22,3 +22,6 @@ build/
 tsconfig.tsbuildinfo
 *.log
 npm-debug.log*
+
+.vercel
+.env*
